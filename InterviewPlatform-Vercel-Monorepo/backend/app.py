@@ -43,19 +43,37 @@ def generate_text(messages):
 
 def audio_stream(text):
     if not MURF_API_KEY:
-        raise RuntimeError("MURF_API_KEY is not configured in Vercel.")
+        raise RuntimeError("MURF_API_KEY is missing")
+
     url = "https://global.api.murf.ai/v1/speech/stream"
-    payload = {"text": text, "voiceId": "en-US-natalie", "model": "FALCON",
-               "locale": "en-US", "sampleRate": 24000, "format": "MP3"}
-    headers = {"Content-Type": "application/json", "api-key": MURF_API_KEY}
-    response = requests.post(url, headers=headers, json=payload, stream=True, timeout=(15, 120))
+
+    payload = {
+        "text": text,
+        "voiceId": "en-US-natalie",
+        "model": "FALCON",
+        "locale": "en-US",
+        "sampleRate": 24000,
+        "format": "MP3"
+    }
+
+    headers = {
+        "Content-Type": "application/json",
+        "api-key": MURF_API_KEY
+    }
+
+    response = requests.post(
+        url,
+        headers=headers,
+        json=payload,
+        timeout=(15, 120)
+    )
+
     response.raise_for_status()
-    try:
-        for chunk in response.iter_content(chunk_size=4096):
-            if chunk:
-                yield base64.b64encode(chunk).decode("utf-8") + "\n"
-    finally:
-        response.close()
+
+    if not response.content:
+        raise RuntimeError("Murf returned empty audio")
+
+    return response.content
 
 def speech_to_text(audio_path):
     if not ASSEMBLYAI_API_KEY:
@@ -93,7 +111,10 @@ def start_interview():
             HumanMessage(content=f"Start the {subject} interview with a warm greeting and ask question 1 of 5.")
         ])
         session["history"] = [{"role": "assistant", "content": first}]
-        return Response(audio_stream(first), mimetype="text/plain")
+        return Response(
+            audio_stream(first),
+            mimetype="audio/mpeg"
+        )
     except Exception as e:
         app.logger.exception("Start interview failed")
         return jsonify(success=False, error=str(e)), 500
@@ -125,16 +146,22 @@ def submit_answer():
             closing = generate_text(messages + [HumanMessage(content="Briefly acknowledge the candidate's fifth answer and tell them the interview is complete. Do not ask another question.")])
             history.append({"role": "assistant", "content": closing})
             session["history"] = history
-            return Response(audio_stream(closing), mimetype="text/plain",
-                            headers={"X-Interview-Complete": "true"})
+            return Response(
+                audio_stream(closing),
+                mimetype="audio/mpeg",
+                headers={"X-Interview-Complete": "true"}
+            )
         next_count = count + 1
         prompt = f"The candidate answered question {count}: {answer}\nAcknowledge their actual answer briefly, then ask question {next_count} of 5. Ask only one question."
         question = generate_text(messages + [HumanMessage(content=prompt)])
         history.append({"role": "assistant", "content": question})
         session["history"] = history
         session["question_count"] = next_count
-        return Response(audio_stream(question), mimetype="text/plain",
-                        headers={"X-Question-Number": str(next_count)})
+       return Response(
+            audio_stream(question),
+            mimetype="audio/mpeg",
+            headers={"X-Question-Number": str(next_count)}
+        )
     except Exception as e:
         app.logger.exception("Submit answer failed")
         return jsonify(success=False, error=str(e)), 500
