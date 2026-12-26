@@ -152,40 +152,57 @@ function resetToWelcome() {
 
 // ========== AUDIO FUNCTIONS ==========
 
-function handleAudioStream(response, onComplete) {
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let mediaSource = new MediaSource();
-    let audioUrl = URL.createObjectURL(mediaSource);
-    let sourceBuffer;
-    let queue = [];
-    let isSourceBufferReady = false;
+async function handleAudioStream(response, onComplete) {
+    if (!response.ok) {
+        const error = await response.text();
+        throw new Error(error);
+    }
 
-    // Only show speaking bubble when actually streaming audio
-    speakingBubble.classList.remove("hidden");
-    isSpeaking = true;
-    recordBtn.disabled = true;
-    recordingStatus.textContent = "Listening...";
+    const audioBlob = await response.blob();
+
+    if (!audioBlob.size) {
+        throw new Error("Empty audio received");
+    }
+
+    const audioUrl = URL.createObjectURL(audioBlob);
 
     if (currentAudio) {
         currentAudio.pause();
         currentAudio = null;
     }
-    currentAudio = new Audio(audioUrl);
-    currentAudio.play().catch(() => {});
 
-    mediaSource.addEventListener("sourceopen", () => {
-        sourceBuffer = mediaSource.addSourceBuffer("audio/mpeg");
-        isSourceBufferReady = true;
-        while (queue.length > 0 && !sourceBuffer.updating) {
-            sourceBuffer.appendBuffer(queue.shift());
-        }
-        sourceBuffer.addEventListener("updateend", () => {
-            if (queue.length > 0 && !sourceBuffer.updating) {
-                sourceBuffer.appendBuffer(queue.shift());
-            }
-        });
-    });
+    currentAudio = new Audio(audioUrl);
+
+    currentAudio.onended = () => {
+        isSpeaking = false;
+        hideSpeakingBubble();
+        enableRecording();
+
+        URL.revokeObjectURL(audioUrl);
+
+        if (onComplete) onComplete();
+    };
+
+    currentAudio.onerror = () => {
+        console.error("Natalie audio playback failed");
+
+        isSpeaking = false;
+        hideSpeakingBubble();
+        URL.revokeObjectURL(audioUrl);
+    };
+
+    showSpeakingBubble();
+    isSpeaking = true;
+    recordBtn.disabled = true;
+
+    try {
+        await currentAudio.play();
+    } catch (error) {
+        console.error("Natalie playback error:", error);
+        recordingStatus.textContent =
+            "Audio playback blocked. Please enable audio and retry.";
+    }
+}
 
     function processChunk({ done, value }) {
         console.log("Processing chunk:", value, done);
@@ -313,7 +330,7 @@ async function startInterview() {
         
         const contentType = response.headers.get("content-type");
         
-        if (contentType && contentType.includes("text/plain")) {
+       if (contentType && contentType.includes("audio/mpeg")) {
             handleAudioStream(response, () => {
                 endInterviewBtn.disabled = false;
             });
@@ -358,7 +375,7 @@ async function submitAnswer() {
             updateQuestionNumber(questionNumber);
         }
         
-        if (contentType && contentType.includes("text/plain")) {
+        if (contentType && contentType.includes("audio/mpeg")) {
             handleAudioStream(response, () => {
                 recordedBlob = null;
                 recordingChunks = [];
