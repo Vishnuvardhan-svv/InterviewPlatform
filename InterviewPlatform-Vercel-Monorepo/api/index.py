@@ -338,7 +338,18 @@ def start_interview():
         check_api_keys()
 
         data = request.get_json(silent=True) or {}
-        subject = data.get("subject", "").strip()
+        raw_subject = data.get("subject", "")
+
+        if isinstance(raw_subject, list):
+            raw_subject = ", ".join(str(item) for item in raw_subject)
+        
+        elif raw_subject is None:
+            raw_subject = ""
+        
+        elif not isinstance(raw_subject, str):
+            raw_subject = str(raw_subject)
+        
+        subject = raw_subject.strip()
 
         if not subject:
             return jsonify({
