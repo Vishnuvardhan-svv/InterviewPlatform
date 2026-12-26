@@ -3,7 +3,7 @@ import os
 import json
 import time
 import requests
-
+from flask_cors import CORS
 from flask import Flask, request, jsonify, Response, session
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
