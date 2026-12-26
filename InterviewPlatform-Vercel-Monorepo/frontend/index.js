@@ -290,7 +290,7 @@ function stopRecording() {
 
 
 // ========== API FUNCTIONS ==========
-const API_BASE_URL = "/api";
+const API_BASE_URL = "https://interview-platform-stty.vercel.app";
 
 const startInterviewApiUrl =
     `${API_BASE_URL}/start-interview`;
