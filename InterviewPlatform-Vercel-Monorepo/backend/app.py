@@ -25,7 +25,15 @@ app.config.update(
     SESSION_COOKIE_SECURE=os.getenv("VERCEL") == "1",
     MAX_CONTENT_LENGTH=20 * 1024 * 1024
 )
-
+CORS(
+    app,
+    resources={r"/*": {
+        "origins": [
+            "https://interviewplatform-frontend-54ps.vercel.app"
+        ]
+    }},
+    supports_credentials=True
+)
 # --------------------------------------------------
 # API KEYS
 # --------------------------------------------------
